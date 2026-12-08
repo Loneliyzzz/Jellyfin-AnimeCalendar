@@ -119,7 +119,10 @@ public class UpcomingAnimeSection
 
         if (poster.Length > 0)
         {
-            providerIds["SonarrPoster"] = poster;
+            // The fragment tells Anime Upcoming's home script which show a card is, so a click can open
+            // its detail panel (HSS's upcoming cards render no item data). Browsers ignore it when
+            // loading the image.
+            providerIds["SonarrPoster"] = poster + "#au&id=" + mediaId.ToString(CultureInfo.InvariantCulture);
         }
 
         return new BaseItemDto
