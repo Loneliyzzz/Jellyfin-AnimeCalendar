@@ -747,9 +747,11 @@
   function trailerUrls(site, id) {
     if (site === 'youtube') {
       return { src: 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&mute=1&playsinline=1&rel=0',
-               thumb: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' };
+               thumb: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg',
+               watch: 'https://www.youtube.com/watch?v=' + id, watchLabel: 'YouTube' };
     }
-    return { src: 'https://www.dailymotion.com/embed/video/' + id + '?autoplay=1&mute=1', thumb: '' };
+    return { src: 'https://www.dailymotion.com/embed/video/' + id + '?autoplay=1&mute=1', thumb: '',
+             watch: 'https://www.dailymotion.com/video/' + id, watchLabel: 'Dailymotion' };
   }
 
   function openTrailer(entry) {
@@ -770,10 +772,14 @@
     panel.innerHTML =
       '<div class="trailer-box">' +
         '<div class="trailer-video"' + (urls.thumb ? ' style="background-image:url(\'' + cssUrl(urls.thumb) + '\')"' : '') + '>' +
-          '<iframe src="' + esc(urls.src) + '" title="Trailer" ' +
+          // YouTube refuses embeds that arrive without a Referer (error 153). Servers and proxies
+          // often send Referrer-Policy: no-referrer; this attribute overrides it for the video only,
+          // and sends just the site's origin, never the page path.
+          '<iframe src="' + esc(urls.src) + '" title="Trailer" referrerpolicy="strict-origin-when-cross-origin" ' +
           'allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>' +
         '</div>' +
         '<div class="trailer-bar"><span>' + esc(entry.getAttribute('data-title')) + '</span>' +
+          '<a href="' + esc(urls.watch) + '" target="_blank" rel="noopener noreferrer">' + urls.watchLabel + ' &#8599;</a>' +
           '<a href="' + esc(card ? card.getAttribute('href') : '#') + '" target="_blank" rel="noopener noreferrer">AniList &#8599;</a>' +
         '</div>' +
       '</div>';
