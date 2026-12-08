@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly Schedule</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* Same palette as the Discover page (AniList's dark theme). */
+  :root {
+    --bg:       #0b1622;
+    --card:     #151f2e;
+    --card-2:   #1f2b3d;
+    --line:     rgba(255,255,255,.08);
+    --text:     #c7d6e5;
+    --muted:    #9fadbd;
+    --dim:      #748899;
+    --accent:   #3db4f2;
+    --accent-soft: rgba(61,180,242,.14);
+    --accent-line: rgba(61,180,242,.35);
+    --notch:    14px;
+    --spine:    50%;   /* x position of the timeline rail */
+  }
+
+  * { box-sizing: border-box; }
+
+  html { font-size: 16px; }
+
+  body {
+    margin: 0;
+    padding: 3.5rem 2rem 5rem;
+    background:
+      radial-gradient(90rem 40rem at 50% -12rem, rgba(61,180,242,.08), transparent 70%),
+      var(--bg);
+    color: var(--text);
+    font-family: Overpass, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------------- header ---------------- */
+
+  .head { text-align: center; margin-bottom: 3rem; }
+
+  .head h1 {
+    margin: 0;
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+    font-weight: 800;
+    letter-spacing: -.03em;
+  }
+
+  .head p { margin: .6rem 0 0; font-size: .95rem; color: var(--muted); }
+
+  /* ---------------- week strip ---------------- */
+
+  .weekbar {
+    display: flex; align-items: flex-end; justify-content: center;
+    gap: .45rem; margin-bottom: 2rem;
+  }
+
+  .weeknav {
+    display: flex; align-items: center; justify-content: center;
+    width: 2rem; height: 2rem; margin-bottom: .9rem;
+    background: none; border: 0; border-radius: 50%;
+    color: var(--dim); cursor: pointer;
+  }
+  .weeknav:hover { color: var(--accent); background: rgba(255,255,255,.05); }
+  .weeknav svg { width: 9px; height: 13px; fill: currentColor; }
+
+  .day {
+    position: relative;
+    min-width: 4.4rem;
+    padding: .7rem .9rem .8rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px 10px 4px 4px;
+    color: var(--muted);
+    font-family: inherit;
+    cursor: pointer;
+    transition: transform .18s ease, background-color .18s ease, color .18s ease;
+  }
+  .day:hover { background: var(--card-2); color: var(--text); transform: translateY(-2px); }
+
+  .day .dow {
+    display: block; font-size: .64rem; font-weight: 700;
+    letter-spacing: .14em; text-transform: uppercase;
+  }
+  .day .num { display: block; margin-top: .25rem; font-size: 1.3rem; font-weight: 700; color: inherit; }
+
+  .day.today .num { color: var(--text); }
+
+  .day.active {
+    background: var(--card-2);
+    color: var(--accent);
+    border-color: var(--accent-line);
+    transform: translateY(-4px);
+    clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  }
+  .day.active .num { color: var(--accent); }
+  .day.active::after {
+    content: "";
+    position: absolute; left: .9rem; right: 1.4rem; top: -1px; height: 2px;
+    background: var(--accent); border-radius: 2px;
+  }
+
+  /* ---------------- filters ---------------- */
+
+  .filters { display: flex; justify-content: center; gap: 1.6rem; margin-bottom: 3.2rem; }
+
+  .filter {
+    background: none; border: 0; padding: .2rem 0;
+    font-family: inherit; font-size: .9rem; color: var(--dim);
+    cursor: pointer; position: relative;
+  }
+  .filter:hover { color: var(--text); }
+  .filter.on { color: var(--accent); }
+
+  /* ---------------- timeline ---------------- */
+
+  .timeline { position: relative; max-width: 72rem; margin: 0 auto; }
+
+  /* the unlit rail */
+  .timeline::before {
+    content: "";
+    position: absolute; top: 0; bottom: 0; left: var(--spine);
+    width: 1px; background: var(--line); transform: translateX(-.5px);
+  }
+
+  /* the lit portion, from the top of the day down to the current time */
+  .progress {
+    position: absolute; top: 0; left: var(--spine);
+    width: 2px; height: 0;
+    transform: translateX(-1px);
+    background: linear-gradient(to bottom, var(--accent-line), var(--accent));
+    border-radius: 2px;
+    transition: height .7s cubic-bezier(.22,.8,.3,1);
+    pointer-events: none;
+  }
+
+  /* the head of the fill: where "now" sits */
+  .nowdot {
+    position: absolute; left: var(--spine); top: 0;
+    width: 9px; height: 9px; margin: -4px 0 0 -4px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px var(--bg), 0 0 14px var(--accent);
+    transition: top .7s cubic-bezier(.22,.8,.3,1);
+    pointer-events: none;
+  }
+  .nowdot::after {
+    content: "";
+    position: absolute; inset: -3px;
+    border-radius: 50%;
+    border: 1px solid var(--accent);
+    opacity: .6;
+    animation: nowPulse 2.4s ease-out infinite;
+  }
+  @keyframes nowPulse {
+    0%   { transform: scale(.6); opacity: .7; }
+    100% { transform: scale(2.4); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .progress, .nowdot { transition: none; }
+    .nowdot::after { animation: none; }
+  }
+
+  .entry {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 4rem 1fr;
+    align-items: center;
+    margin-bottom: 2.6rem;
+  }
+
+  .entry .card { grid-column: 1; }
+  .entry .meta { grid-column: 3; text-align: left; padding-left: .6rem; }
+
+  .entry.right .card { grid-column: 3; }
+  .entry.right .meta { grid-column: 1; text-align: right; padding: 0 .6rem 0 0; }
+
+  .pip {
+    grid-column: 2;
+    justify-self: center;
+    width: 11px; height: 11px;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 1px solid rgba(255,255,255,.3);
+    box-shadow: 0 0 0 4px var(--bg);
+  }
+  .entry.soon .pip { border-color: var(--accent); box-shadow: 0 0 0 4px var(--bg), 0 0 12px var(--accent-soft); }
+
+  /* already aired: shown in full colour rather than waiting to be hovered */
+  .entry.aired .pip { background: var(--accent); border-color: var(--accent); }
+  .entry.aired .cover { filter: none; }
+  .entry.aired .name { color: var(--text); }
+  .entry.aired .desc { color: var(--muted); }
+  .entry.aired .meta .time { color: var(--text); }
+  .entry.aired .card { border-color: rgba(255,255,255,.13); }
+
+  .meta .time {
+    font-size: 1.45rem; font-weight: 700; letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .meta .ep {
+    margin-top: .2rem;
+    font-size: .68rem; font-weight: 600; letter-spacing: .13em;
+    text-transform: uppercase; color: var(--muted);
+  }
+
+  /* ---------------- card ---------------- */
+
+  .card {
+    position: relative;
+    display: flex; gap: 1rem;
+    padding: 1rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    color: inherit; text-decoration: none;
+    clip-path: polygon(0 0, calc(100% - var(--notch)) 0, 100% var(--notch),
+                       100% 100%, var(--notch) 100%, 0 calc(100% - var(--notch)));
+    transition: background-color .18s ease, transform .18s ease;
+    overflow: hidden;
+  }
+  .card:hover { background: var(--card-2); transform: translateY(-2px); }
+
+  /* faint diagonal hatching on the right half */
+  .card::before {
+    content: "";
+    position: absolute; inset: 0; left: 40%;
+    background: repeating-linear-gradient(135deg,
+      rgba(255,255,255,.035) 0 1px, transparent 1px 9px);
+    pointer-events: none;
+  }
+
+  /* dotted block in the corner */
+  .card::after {
+    content: "";
+    position: absolute; right: .6rem; bottom: .55rem;
+    width: 2.1rem; height: .9rem;
+    background-image: radial-gradient(rgba(255,255,255,.22) .9px, transparent .9px);
+    background-size: 5px 5px;
+    pointer-events: none;
+  }
+
+  .cover {
+    flex: 0 0 5.6rem; width: 5.6rem; height: 7.9rem;
+    border-radius: 3px;
+    background: var(--card-2) center / cover no-repeat;
+    filter: grayscale(1) contrast(1.05);
+    transition: filter .25s ease;
+  }
+  .card:hover .cover { filter: none; }
+
+  .body { min-width: 0; padding-top: .15rem; }
+
+  .name {
+    margin: 0 0 .5rem;
+    font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em;
+    color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .card:hover .name { color: var(--text); }
+
+  .desc {
+    margin: 0 0 .8rem;
+    font-size: .82rem; line-height: 1.5; color: var(--muted);
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+
+  .tags { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .tag {
+    padding: .2rem .5rem;
+    background: rgba(255,255,255,.055);
+    border-radius: 3px;
+    font-size: .62rem; font-weight: 600; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--muted);
+  }
+
+  .badge {
+    display: inline-block; margin-left: .5rem;
+    padding: .1rem .45rem; border-radius: 3px;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: .6rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+    vertical-align: .12em;
+  }
+
+  /* ---------------- states ---------------- */
+
+  .state { padding: 5rem 0; text-align: center; color: var(--dim); font-size: .95rem; }
+
+  .credit { margin: 4rem auto 0; max-width: 72rem; font-size: .76rem; color: var(--dim); text-align: center; }
+  .credit a { color: var(--dim); }
+  .credit a:hover { color: var(--accent); }
+
+  .back {
+    display: inline-flex; align-items: center; gap: .45rem;
+    margin-bottom: 2rem;
+    padding: .5rem 1.05rem;
+    background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+    color: var(--muted); font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer;
+  }
+  .back:hover { color: var(--accent); border-color: var(--accent-line); }
+  .back svg { width: 8px; height: 12px; fill: currentColor; }
+
+  /* ---------------- narrow screens ---------------- */
+
+  @media (max-width: 860px) {
+    body { padding: 2rem 1rem 3rem; }
+
+    .timeline { --spine: 7px; }
+
+    .entry,
+    .entry.right { grid-template-columns: 16px 1fr; gap: 0 1rem; }
+
+    .entry .pip,
+    .entry.right .pip { grid-column: 1; grid-row: 1 / span 2; justify-self: start; align-self: start; margin-top: .4rem; }
+
+    .entry .meta,
+    .entry.right .meta { grid-column: 2; grid-row: 1; text-align: left; padding: 0 0 .5rem; }
+
+    .entry .card,
+    .entry.right .card { grid-column: 2; grid-row: 2; }
+
+    .meta .time { font-size: 1.15rem; }
+    .cover { flex-basis: 4.4rem; width: 4.4rem; height: 6.2rem; }
+    .weekbar { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+
+<button class="back" id="back">
+  <svg viewBox="0 0 9 13"><path d="M8 0L9 1.4 3.3 6.5 9 11.6 8 13 .7 6.5z"/></svg>
+  Back to Animbus
+</button>
+
+<div class="head">
+  <h1 id="title">Weekly Schedule</h1>
+  <p id="subtitle">Keep track of your favorite anime airing times</p>
+</div>
+
+<div class="weekbar" id="weekbar"></div>
+<div class="filters" id="filters"></div>
+<div id="view"><div class="state">Loading schedule…</div></div>
+
+<div class="credit">Schedule data from <a href="https://anilist.co" target="_blank" rel="noopener noreferrer">AniList</a>. Times shown in your local timezone.</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var SETTINGS = /*{{SETTINGS}}*/null;
+  if (SETTINGS) {
+    if (SETTINGS.title) { document.getElementById('title').textContent = SETTINGS.title; document.title = SETTINGS.title; }
+    if (SETTINGS.subtitle) { document.getElementById('subtitle').textContent = SETTINGS.subtitle; }
+    else { document.getElementById('subtitle').style.display = 'none'; }
+    if (SETTINGS.accent) {
+      var root = document.documentElement.style;
+      root.setProperty('--accent', SETTINGS.accent);
+      // Tint the soft variants from the chosen accent where the browser supports it.
+      if (window.CSS && CSS.supports && CSS.supports('color', 'color-mix(in srgb, red 10%, transparent)')) {
+        root.setProperty('--accent-soft', 'color-mix(in srgb, ' + SETTINGS.accent + ' 16%, transparent)');
+        root.setProperty('--accent-line', 'color-mix(in srgb, ' + SETTINGS.accent + ' 40%, transparent)');
+      }
+    }
+  }
+
+  var BASE = location.pathname.replace(/\/Calendar\/?$/i, '');
+  var viewEl = document.getElementById('view');
+  var weekbarEl = document.getElementById('weekbar');
+  var filtersEl = document.getElementById('filters');
+
+  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+  var FILTERS = [
+    { key: 'all',       label: 'All' },
+    { key: 'premieres', label: 'Premieres' },
+    { key: 'finales',   label: 'Finales' }
+  ];
+
+  var weekOffset = 0;        // 0 = the week containing today
+  var selectedDay = null;    // ms at local midnight
+  var filter = 'all';
+  var entries = [];          // the loaded week
+  var loadedKey = null;
+
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function cssUrl(v) {
+    return esc(String(v).replace(/[\\'\n\r\f]/g, function (c) {
+      return '\\' + c.charCodeAt(0).toString(16) + ' ';
+    }));
+  }
+
+  function midnight(d) {
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  }
+
+  /* Monday-first week containing today, shifted by weekOffset. All local. */
+  function weekStart() {
+    var now = new Date();
+    var day = (now.getDay() + 6) % 7;   // 0 = Monday
+    var start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day + (weekOffset * 7));
+    return start;
+  }
+
+  function weekDays() {
+    var start = weekStart();
+    var out = [];
+    for (var i = 0; i < 7; i++) {
+      out.push(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+    }
+    return out;
+  }
+
+  /* ---------- chrome ---------- */
+
+  var LEFT  = '<svg viewBox="0 0 9 13"><path d="M8 0L9 1.4 3.3 6.5 9 11.6 8 13 .7 6.5z"/></svg>';
+  var RIGHT = '<svg viewBox="0 0 9 13"><path d="M1 0L0 1.4l5.7 5.1L0 11.6 1 13l7.3-6.5z"/></svg>';
+
+  function buildWeekbar() {
+    var days = weekDays();
+    var todayMs = midnight(new Date());
+
+    var html = '<button class="weeknav" id="prevWeek" aria-label="Previous week">' + LEFT + '</button>';
+
+    days.forEach(function (d) {
+      var ms = midnight(d);
+      var classes = 'day' + (ms === selectedDay ? ' active' : '') + (ms === todayMs ? ' today' : '');
+      html += '<button class="' + classes + '" data-ms="' + ms + '">' +
+              '<span class="dow">' + DOW[d.getDay()] + '</span>' +
+              '<span class="num">' + d.getDate() + '</span>' +
+              '</button>';
+    });
+
+    html += '<button class="weeknav" id="nextWeek" aria-label="Next week">' + RIGHT + '</button>';
+    weekbarEl.innerHTML = html;
+
+    document.getElementById('prevWeek').addEventListener('click', function () { shiftWeek(-1); });
+    document.getElementById('nextWeek').addEventListener('click', function () { shiftWeek(1); });
+
+    Array.prototype.forEach.call(weekbarEl.querySelectorAll('.day'), function (b) {
+      b.addEventListener('click', function () {
+        selectedDay = parseInt(b.getAttribute('data-ms'), 10);
+        buildWeekbar();
+        render();
+      });
+    });
+  }
+
+  function buildFilters() {
+    filtersEl.innerHTML = FILTERS.map(function (f) {
+      return '<button class="filter' + (f.key === filter ? ' on' : '') + '" data-key="' + f.key + '">' +
+             esc(f.label) + '</button>';
+    }).join('');
+
+    Array.prototype.forEach.call(filtersEl.querySelectorAll('.filter'), function (b) {
+      b.addEventListener('click', function () {
+        filter = b.getAttribute('data-key');
+        buildFilters();
+        render();
+      });
+    });
+  }
+
+  function shiftWeek(by) {
+    weekOffset += by;
+    var days = weekDays();
+    var todayMs = midnight(new Date());
+    // Land on today when back in the current week, otherwise on the Monday.
+    selectedDay = days.some(function (d) { return midnight(d) === todayMs; }) ? todayMs : midnight(days[0]);
+    buildWeekbar();
+    load();
+  }
+
+  /* ---------- data ---------- */
+
+  function load() {
+    var days = weekDays();
+    var start = Math.floor(midnight(days[0]) / 1000);
+    var end = Math.floor((midnight(days[6]) + 86400000) / 1000);
+    var key = start + ':' + end;
+
+    if (key === loadedKey) { render(); return; }
+
+    viewEl.innerHTML = '<div class="state">Loading schedule…</div>';
+
+    fetch(BASE + '/CalendarData?start=' + start + '&end=' + end)
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        entries = Array.isArray(data) ? data : [];
+        loadedKey = key;
+        render();
+      })
+      .catch(function () {
+        viewEl.innerHTML = '<div class="state">Could not reach AniList. It may be rate limited — try again shortly.</div>';
+      });
+  }
+
+  /* ---------- rendering ---------- */
+
+  function cleanDescription(text) {
+    return String(text || '')
+      .replace(/<br\s*\/?>/ig, ' ')
+      .replace(/<[^>]*>/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function titleOf(media) {
+    var t = media.title || {};
+    return t.english || t.romaji || t.native || 'Untitled';
+  }
+
+  function entryHtml(item, index) {
+    var media = item.media || {};
+    var when = new Date(item.airingAt * 1000);
+    var cover = (media.coverImage && media.coverImage.large) || '';
+    var url = media.siteUrl || ('https://anilist.co/anime/' + media.id);
+
+    var time = when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    var epText = media.episodes
+      ? 'Episode ' + item.episode + ' of ' + media.episodes
+      : 'Episode ' + item.episode;
+
+    var badge = '';
+    if (item.episode === 1) { badge = '<span class="badge">Premiere</span>'; }
+    else if (media.episodes && item.episode === media.episodes) { badge = '<span class="badge">Finale</span>'; }
+
+    var desc = cleanDescription(media.description);
+    var tags = (media.genres || []).slice(0, 3)
+      .map(function (g) { return '<span class="tag">' + esc(g) + '</span>'; }).join('');
+
+    var soon = Math.abs(item.airingAt * 1000 - Date.now()) < 3600000;
+
+    var html = '<div class="entry' + (index % 2 ? ' right' : '') + (soon ? ' soon' : '') +
+               '" data-at="' + item.airingAt + '">';
+    html += '<a class="card" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">';
+    html += '<div class="cover"' + (cover ? ' style="background-image:url(\'' + cssUrl(cover) + '\')"' : '') + '></div>';
+    html += '<div class="body">';
+    html += '<h3 class="name">' + esc(titleOf(media)) + badge + '</h3>';
+    if (desc) { html += '<p class="desc">' + esc(desc) + '</p>'; }
+    if (tags) { html += '<div class="tags">' + tags + '</div>'; }
+    html += '</div></a>';
+    html += '<span class="pip"></span>';
+    html += '<div class="meta"><div class="time">' + esc(time) + '</div>' +
+            '<div class="ep">' + esc(epText) + '</div></div>';
+    html += '</div>';
+    return html;
+  }
+
+  function render() {
+    if (selectedDay === null) { return; }
+
+    var dayStart = selectedDay / 1000;
+    var dayEnd = (selectedDay + 86400000) / 1000;
+
+    var list = entries.filter(function (e) {
+      return e.airingAt >= dayStart && e.airingAt < dayEnd;
+    });
+
+    if (filter === 'premieres') {
+      list = list.filter(function (e) { return e.episode === 1; });
+    } else if (filter === 'finales') {
+      list = list.filter(function (e) {
+        return e.media && e.media.episodes && e.episode === e.media.episodes;
+      });
+    }
+
+    list.sort(function (a, b) { return a.airingAt - b.airingAt; });
+
+    if (!list.length) {
+      viewEl.innerHTML = '<div class="state">Nothing airing on this day' +
+        (filter === 'all' ? '' : ' with that filter') + '.</div>';
+      return;
+    }
+
+    viewEl.innerHTML = '<div class="timeline">' +
+      '<span class="progress"></span>' +
+      list.map(entryHtml).join('') + '</div>';
+
+    paintProgress();
+  }
+
+  /* ---------- the lit rail ----------
+     The rail fills from the top of the day down to the current time, and anything
+     already aired is switched to full colour. Position is interpolated between the
+     pips either side of "now", with local midnight and the next midnight pinned to
+     the ends, so the fill still moves on a day with few entries. */
+  function paintProgress() {
+    var timeline = viewEl.querySelector('.timeline');
+    if (!timeline) { return; }
+
+    var bar = timeline.querySelector('.progress');
+    var dot = timeline.querySelector('.nowdot');
+    var entries = timeline.querySelectorAll('.entry');
+    if (!bar || !entries.length) { return; }
+
+    var now = Date.now();
+    var dayStart = selectedDay;
+    var dayEnd = selectedDay + 86400000;
+    var height = timeline.offsetHeight;
+
+    // Past day: everything aired. Future day: nothing has.
+    if (now >= dayEnd) {
+      bar.style.height = height + 'px';
+      if (dot) { dot.remove(); }
+      Array.prototype.forEach.call(entries, function (e) { e.classList.add('aired'); });
+      return;
+    }
+    if (now < dayStart) {
+      bar.style.height = '0px';
+      if (dot) { dot.remove(); }
+      Array.prototype.forEach.call(entries, function (e) { e.classList.remove('aired'); });
+      return;
+    }
+
+    // Today: build time -> y points from the pips, with both midnights pinned.
+    var tRect = timeline.getBoundingClientRect();
+    var points = [{ t: dayStart, y: 0 }];
+
+    Array.prototype.forEach.call(entries, function (e) {
+      var at = parseInt(e.getAttribute('data-at'), 10) * 1000;
+      var pip = e.querySelector('.pip');
+      if (!pip || isNaN(at)) { return; }
+
+      var pRect = pip.getBoundingClientRect();
+      points.push({ t: at, y: pRect.top + (pRect.height / 2) - tRect.top });
+      e.classList.toggle('aired', at <= now);
+    });
+
+    points.push({ t: dayEnd, y: height });
+
+    var y = 0;
+    for (var i = 0; i < points.length - 1; i++) {
+      var a = points[i], b = points[i + 1];
+      if (now >= a.t && now <= b.t) {
+        var span = b.t - a.t;
+        var frac = span > 0 ? (now - a.t) / span : 0;
+        y = a.y + ((b.y - a.y) * frac);
+        break;
+      }
+    }
+
+    bar.style.height = Math.max(0, Math.round(y)) + 'px';
+
+    if (!dot) {
+      dot = document.createElement('span');
+      dot.className = 'nowdot';
+      timeline.appendChild(dot);
+    }
+    dot.style.top = Math.round(y) + 'px';
+  }
+
+  /* ---------- back to Jellyfin ---------- */
+
+  document.getElementById('back').addEventListener('click', function () {
+    var target = '/web/#/home.html';
+    try {
+      if (window.top && window.top !== window.self) { window.top.location.href = target; return; }
+    } catch (e) { /* cross-origin: fall through */ }
+    window.location.href = target;
+  });
+
+  var repaint = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(repaint);
+    repaint = setTimeout(paintProgress, 200);
+  });
+
+  // Advance the fill without refetching anything.
+  setInterval(paintProgress, 60000);
+
+  selectedDay = midnight(new Date());
+  buildWeekbar();
+  buildFilters();
+  load();
+})();
+</script>
+</body>
+</html>

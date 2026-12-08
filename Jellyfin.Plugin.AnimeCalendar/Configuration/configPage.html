@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Anime Calendar</title>
+</head>
+<body>
+<div id="AnimeCalendarPage" data-role="page" class="page type-interior pluginConfigurationPage"
+     data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <form id="AnimeCalendarForm">
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="acTitle">Page heading</label>
+                    <input id="acTitle" type="text" is="emby-input" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="acSub">Subheading (blank to hide)</label>
+                    <input id="acSub" type="text" is="emby-input" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="acAccent">Accent colour</label>
+                    <input id="acAccent" type="text" is="emby-input" placeholder="#3db4f2" />
+                    <div class="fieldDescription">Any CSS colour. Used for the selected day and highlights.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="acCache">Cache minutes</label>
+                    <input id="acCache" type="number" min="5" max="1440" is="emby-input" />
+                    <div class="fieldDescription">AniList is rate limited, so a fetched week is reused for this long.</div>
+                </div>
+                <div class="checkboxContainer checkboxContainer-withDescription">
+                    <label class="emby-checkbox-label">
+                        <input id="acAdult" type="checkbox" is="emby-checkbox" />
+                        <span>Hide adult titles</span>
+                    </label>
+                </div>
+                <button type="submit" is="emby-button" class="raised button-submit block"><span>Save</span></button>
+            </form>
+            <p style="margin-top:2em;opacity:.7">
+                The page is served at <code>/AnimeCalendar/Calendar</code>. Point a Custom Tab iframe at it.
+            </p>
+        </div>
+    </div>
+    <script type="text/javascript">
+        (function () {
+            var pluginId = 'c4e81a37-96b5-4d20-8f1e-5b7a0d93e612';
+            var page = document.querySelector('#AnimeCalendarPage');
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    document.querySelector('#acTitle').value = c.PageTitle || 'Weekly Schedule';
+                    document.querySelector('#acSub').value = c.PageSubtitle || '';
+                    document.querySelector('#acAccent').value = c.Accent || '#3db4f2';
+                    document.querySelector('#acCache').value = c.CacheMinutes || 60;
+                    document.querySelector('#acAdult').checked = c.HideAdult !== false;
+                    Dashboard.hideLoadingMsg();
+                });
+            });
+
+            document.querySelector('#AnimeCalendarForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                    c.PageTitle = document.querySelector('#acTitle').value.trim() || 'Weekly Schedule';
+                    c.PageSubtitle = document.querySelector('#acSub').value.trim();
+                    c.Accent = document.querySelector('#acAccent').value.trim() || '#3db4f2';
+                    c.CacheMinutes = parseInt(document.querySelector('#acCache').value, 10) || 60;
+                    c.HideAdult = document.querySelector('#acAdult').checked;
+                    ApiClient.updatePluginConfiguration(pluginId, c).then(Dashboard.processPluginConfigurationUpdateResult);
+                });
+                return false;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>
