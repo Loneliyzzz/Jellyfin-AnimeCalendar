@@ -38,6 +38,13 @@ owned by the jellyfin user, then restart Jellyfin.
 
    Change `customTab_1` to match the tab's index (the first tab is 0).
 
+### Clicking a show
+With Anime Upcoming installed and its home script loaded (see its README), clicking a show
+on the calendar - or on the Upcoming Anime row - opens its Jellyfin page if it's in your
+library, and otherwise the Discover detail panel (trailer, cast, request). On touch screens a
+tap shows the trailer first; its **Watch** / **Details** button does the same. Without Anime
+Upcoming, cards link to AniList.
+
 ## Home screen row (Home Screen Sections)
 With [Home Screen Sections](https://github.com/IAmParadox27/jellyfin-plugin-home-sections)
 installed, the plugin registers an **Upcoming Anime** row: the next episode of each show airing

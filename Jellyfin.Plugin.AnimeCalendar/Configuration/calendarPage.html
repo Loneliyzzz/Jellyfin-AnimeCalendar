@@ -350,6 +350,14 @@
   .trailer-bar span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
   .trailer-bar a { flex: 0 0 auto; color: var(--accent); text-decoration: none; font-weight: 600; }
   .trailer-bar a:hover { text-decoration: underline; }
+  .trailer-bar .tr-open {
+    flex: 0 0 auto; font: inherit; font-weight: 700; cursor: pointer;
+    color: var(--bg); background: var(--accent); border: 0; border-radius: 999px;
+    padding: .3rem .75rem; transition: filter .15s ease;
+  }
+  .trailer-bar .tr-open:hover { filter: brightness(1.12); }
+  .card.busy, .card.busy * { cursor: progress !important; }
+  .card.busy { opacity: .7; }
 
   @media (prefers-reduced-motion: reduce) {
     .trailer-box, .trailer.closing .trailer-box { animation: none; }
@@ -600,7 +608,7 @@
     var soon = Math.abs(item.airingAt * 1000 - Date.now()) < 3600000;
 
     var html = '<div class="entry' + (index % 2 ? ' right' : '') + (soon ? ' soon' : '') +
-               '" data-at="' + item.airingAt + '"' +
+               '" data-at="' + item.airingAt + '"' + (media.id ? ' data-id="' + esc(media.id) + '"' : '') +
                (trailer ? ' data-trailer-site="' + esc(media.trailer.site) + '" data-trailer-id="' + esc(media.trailer.id) +
                           '" data-title="' + esc(titleOf(media)) + '"' : '') + '>';
     html += '<a class="card" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">';
@@ -779,6 +787,7 @@
           'allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>' +
         '</div>' +
         '<div class="trailer-bar"><span>' + esc(entry.getAttribute('data-title')) + '</span>' +
+          (animeHome() && entry.getAttribute('data-id') ? '<button type="button" class="tr-open">Details</button>' : '') +
           '<a href="' + esc(urls.watch) + '" target="_blank" rel="noopener noreferrer">' + urls.watchLabel + ' &#8599;</a>' +
           '<a href="' + esc(card ? card.getAttribute('href') : '#') + '" target="_blank" rel="noopener noreferrer">AniList &#8599;</a>' +
         '</div>' +
@@ -786,6 +795,17 @@
 
     entry.appendChild(panel);
     openEntry = entry;
+
+    // "Watch" when the show is in the library (the button goes to its Jellyfin page), else
+    // "Details" (the Discover panel, with the request button).
+    var openBtn = panel.querySelector('.tr-open');
+    if (openBtn) {
+      var showId = entry.getAttribute('data-id');
+      openBtn.addEventListener('click', function () { openShow(entry); });
+      animeHome().match(showId).then(function (r) {
+        if (r && openBtn.isConnected) { openBtn.innerHTML = '&#9654; Watch'; }
+      }, function () { /* keep "Details" */ });
+    }
     paintProgress();   // on narrow screens the trailer pushes the entries below down
   }
 
@@ -873,21 +893,57 @@
   // Remember what kind of pointer started the current tap/click.
   document.addEventListener('pointerdown', function (e) { lastPointer = e.pointerType || 'mouse'; }, true);
 
+  /* ---------- opening a show ---------- */
+
+  // Anime Upcoming's home script, loaded in the Jellyfin page around this Custom Tab frame. It
+  // knows whether a show is in the library and opens either its Jellyfin page or the Discover
+  // detail panel over the whole window. Without it (page opened on its own, or the script not
+  // installed) cards keep linking to AniList.
+  function animeHome() {
+    try {
+      var api = window.parent !== window && window.parent.AnimeHome;
+      return api && typeof api.openShow === 'function' ? api : null;
+    } catch (e) {
+      return null;   // a parent on another origin
+    }
+  }
+
+  function openShow(entry) {
+    var home = animeHome();
+    var id = entry && entry.getAttribute('data-id');
+    if (!home || !id) { return false; }
+
+    var card = entry.querySelector('.card');
+    if (card.classList.contains('busy')) { return true; }
+    card.classList.add('busy');
+    closeTrailer(true);
+    home.openShow(id).then(done, done);
+    function done() { card.classList.remove('busy'); }
+    return true;
+  }
+
   document.addEventListener('click', function (e) {
-    if (lastPointer !== 'touch') { return; }
-    if (e.target.closest && e.target.closest('.trailer')) { return; }   // taps inside the trailer
+    if (e.target.closest && e.target.closest('.trailer')) { return; }   // clicks inside the trailer
 
     var card = e.target.closest && e.target.closest('.card');
     var entry = card && card.closest('.entry');
 
-    if (entry && entry.hasAttribute('data-trailer-id')) {
-      e.preventDefault();   // show the trailer instead of leaving for AniList
+    // Touch: a tap shows the trailer (its bar has the Watch / Details button); a card without one
+    // opens the show straight away.
+    if (lastPointer === 'touch' && entry && entry.hasAttribute('data-trailer-id')) {
+      e.preventDefault();
       if (openEntry === entry) { closeTrailer(false); } else { openTrailer(entry); }
       return;
     }
 
-    // A tap anywhere else (including a card with no trailer, which goes on to AniList) closes it.
-    if (panel) { closeTrailer(false); }
+    // Mouse (or a touch card without a trailer): library page or detail panel, else AniList.
+    if (entry && openShow(entry)) {
+      e.preventDefault();
+      return;
+    }
+
+    // A tap anywhere else closes the trailer.
+    if (lastPointer === 'touch' && panel) { closeTrailer(false); }
   });
 
   /* ---------- back to Jellyfin ---------- */
