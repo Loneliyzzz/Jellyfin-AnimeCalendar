@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.0.5.0",
+        "changelog": "Release",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Loneliyzzz/Jellyfin-AnimeCalendar/releases/download/v1.0.5.0/Jellyfin.Plugin.AnimeCalendar_1.0.5.0.zip",
+        "checksum": "053724D0560655BAADD6E59801FC24F4",
+        "timestamp": "2026-12-08T10:29:18Z"
+      },
+      {
         "version": "1.0.4.0",
         "changelog": "Release",
         "targetAbi": "12.0.0.0",
