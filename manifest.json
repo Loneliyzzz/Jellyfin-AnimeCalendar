@@ -1,11 +1,20 @@
 [
-    {
-        "guid": "c4e81a37-96b5-4d20-8f1e-5b7a0d93e612",
-        "name": "Anime Calendar",
-        "description": "A weekly anime airing schedule page, powered by AniList.",
-        "overview": "Weekly anime airing timeline in each viewer's local timezone, for a Custom Tab.",
-        "owner": "Loneliyzzz",
-        "category": "General",
-        "versions": []
-    }
+  {
+    "guid": "c4e81a37-96b5-4d20-8f1e-5b7a0d93e612",
+    "name": "Anime Calendar",
+    "description": "A weekly anime airing schedule page, powered by AniList.",
+    "overview": "Weekly anime airing timeline in each viewer's local timezone, for a Custom Tab.",
+    "owner": "Loneliyzzz",
+    "category": "General",
+    "versions": [
+      {
+        "version": "1.0.0.0",
+        "changelog": "Release",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Loneliyzzz/Jellyfin-AnimeCalendar/releases/download/v1.0.0.0/Jellyfin.Plugin.AnimeCalendar_1.0.0.0.zip",
+        "checksum": "2A2F6C5B7BB7CD19C645A5590E4400FF",
+        "timestamp": "2026-12-08T08:45:46Z"
+      }
+    ]
+  }
 ]
