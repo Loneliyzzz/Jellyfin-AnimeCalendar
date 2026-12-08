@@ -44,6 +44,26 @@
                         <span>Hide adult titles</span>
                     </label>
                 </div>
+                <h3 class="sectionTitle" style="margin-top:2em">Home screen row</h3>
+                <div class="fieldDescription" style="margin-bottom:1.2em">
+                    With Home Screen Sections installed, an "Upcoming Anime" row is available in Modular Home.
+                    It uses the AniList schedule and the filters above. Turn off HSS's own "Upcoming Shows" row
+                    to replace it.
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="acUpTitle">Row title</label>
+                    <input id="acUpTitle" type="text" is="emby-input" />
+                    <div class="fieldDescription">Applies after restarting Jellyfin.</div>
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="acUpDays">Days ahead</label>
+                    <input id="acUpDays" type="number" min="1" max="14" is="emby-input" />
+                </div>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="acUpMax">Maximum cards</label>
+                    <input id="acUpMax" type="number" min="1" max="50" is="emby-input" />
+                    <div class="fieldDescription">One card per show, for its next episode, soonest first.</div>
+                </div>
                 <button type="submit" is="emby-button" class="raised button-submit block"><span>Save</span></button>
             </form>
             <p style="margin-top:2em;opacity:.7">
@@ -66,6 +86,9 @@
                     document.querySelector('#acAdult').checked = c.HideAdult !== false;
                     document.querySelector('#acMinScore').value = c.MinScore || 0;
                     document.querySelector('#acMinPop').value = c.MinPopularity || 0;
+                    document.querySelector('#acUpTitle').value = c.UpcomingSectionTitle || 'Upcoming Anime';
+                    document.querySelector('#acUpDays').value = c.UpcomingDays || 7;
+                    document.querySelector('#acUpMax').value = c.UpcomingMaxItems || 16;
                     Dashboard.hideLoadingMsg();
                 });
             });
@@ -81,6 +104,9 @@
                     c.HideAdult = document.querySelector('#acAdult').checked;
                     c.MinScore = Math.min(100, Math.max(0, parseInt(document.querySelector('#acMinScore').value, 10) || 0));
                     c.MinPopularity = Math.max(0, parseInt(document.querySelector('#acMinPop').value, 10) || 0);
+                    c.UpcomingSectionTitle = document.querySelector('#acUpTitle').value.trim() || 'Upcoming Anime';
+                    c.UpcomingDays = Math.min(14, Math.max(1, parseInt(document.querySelector('#acUpDays').value, 10) || 7));
+                    c.UpcomingMaxItems = Math.min(50, Math.max(1, parseInt(document.querySelector('#acUpMax').value, 10) || 16));
                     ApiClient.updatePluginConfiguration(pluginId, c).then(Dashboard.processPluginConfigurationUpdateResult);
                 });
                 return false;

@@ -40,7 +40,7 @@ query ($start: Int, $end: Int, $page: Int, $perPage: Int) {
         genres
         description(asHtml: false)
         title { romaji english native }
-        coverImage { large color }
+        coverImage { large extraLarge color }
         trailer { id site thumbnail }
       }
     }

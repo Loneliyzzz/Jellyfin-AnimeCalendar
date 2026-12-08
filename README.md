@@ -38,6 +38,17 @@ owned by the jellyfin user, then restart Jellyfin.
 
    Change `customTab_1` to match the tab's index (the first tab is 0).
 
+## Home screen row (Home Screen Sections)
+With [Home Screen Sections](https://github.com/IAmParadox27/jellyfin-plugin-home-sections)
+installed, the plugin registers an **Upcoming Anime** row: the next episode of each show airing
+in the coming days, straight from AniList, using the same filters as the calendar (adult titles,
+minimum score, minimum popularity). It is drawn with HSS's own upcoming cards.
+
+1. Restart Jellyfin after installing (the row registers at startup).
+2. Home menu -> Modular Home -> tick "Upcoming Anime". To replace HSS's Sonarr-fed row,
+   untick "Upcoming Shows".
+3. Row title, days ahead and maximum cards are in the plugin settings.
+
 ## Notes
 - The whole week is fetched in one go and filtered client-side, so switching days
   costs nothing. Changing week triggers one fetch.
