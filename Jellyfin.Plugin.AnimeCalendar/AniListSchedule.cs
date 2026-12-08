@@ -36,10 +36,12 @@ query ($start: Int, $end: Int, $page: Int, $perPage: Int) {
         episodes
         status
         averageScore
+        popularity
         genres
         description(asHtml: false)
         title { romaji english native }
         coverImage { large color }
+        trailer { id site thumbnail }
       }
     }
   }
@@ -48,7 +50,7 @@ query ($start: Int, $end: Int, $page: Int, $perPage: Int) {
     /// <summary>Returns a JSON array of flattened entries for the window, newest cache first.</summary>
     public static async Task<string> GetWeekAsync(long start, long end, PluginConfiguration cfg, CancellationToken ct)
     {
-        string key = $"{start}:{end}:{cfg.HideAdult}";
+        string key = $"{start}:{end}:{cfg.HideAdult}:{cfg.MinScore}:{cfg.MinPopularity}";
 
         await Gate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -100,6 +102,7 @@ query ($start: Int, $end: Int, $page: Int, $perPage: Int) {
                     foreach (JsonElement entry in list.EnumerateArray())
                     {
                         if (cfg.HideAdult && IsAdult(entry)) { continue; }
+                        if (!Passes(entry, cfg)) { continue; }
                         entries.Add(entry.Clone());
                     }
                 }
@@ -138,6 +141,43 @@ query ($start: Int, $end: Int, $page: Int, $perPage: Int) {
         entry.TryGetProperty("media", out JsonElement media) &&
         media.TryGetProperty("isAdult", out JsonElement adult) &&
         adult.ValueKind == JsonValueKind.True;
+
+    /// <summary>
+    /// The admin's score/popularity floor. A show with no score yet (most premieres) passes the
+    /// score check, so new shows aren't hidden for being new; it still needs the popularity.
+    /// </summary>
+    private static bool Passes(JsonElement entry, PluginConfiguration cfg)
+    {
+        if (cfg.MinScore <= 0 && cfg.MinPopularity <= 0)
+        {
+            return true;
+        }
+
+        if (!entry.TryGetProperty("media", out JsonElement media) || media.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        if (cfg.MinPopularity > 0)
+        {
+            int popularity = media.TryGetProperty("popularity", out JsonElement p) && p.ValueKind == JsonValueKind.Number
+                ? p.GetInt32()
+                : 0;
+            if (popularity < cfg.MinPopularity)
+            {
+                return false;
+            }
+        }
+
+        if (cfg.MinScore > 0 &&
+            media.TryGetProperty("averageScore", out JsonElement s) && s.ValueKind == JsonValueKind.Number &&
+            s.GetInt32() < cfg.MinScore)
+        {
+            return false;
+        }
+
+        return true;
+    }
 
     private static string Serialize(List<JsonElement> entries)
     {

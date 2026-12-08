@@ -173,6 +173,9 @@
     margin-bottom: 2.6rem;
   }
 
+  /* All three on row 1: on .right the DOM order (card, pip, meta) runs against the
+     column order, and auto-placement would otherwise push the pip and meta to a new row. */
+  .entry .card, .entry .pip, .entry .meta { grid-row: 1; }
   .entry .card { grid-column: 1; }
   .entry .meta { grid-column: 3; text-align: left; padding-left: .6rem; }
 
@@ -303,6 +306,55 @@
   .back:hover { color: var(--accent); border-color: var(--accent-line); }
   .back svg { width: 8px; height: 12px; fill: currentColor; }
 
+  /* ---------------- trailer panel ---------------- */
+
+  .tag.has-trailer { background: var(--accent-soft); color: var(--accent); }
+
+  /* Wrapper spans the entry's height in the column opposite the card; the box inside is
+     centred on the card. Placed against the outer edge so the time by the rail stays visible. */
+  .trailer {
+    position: absolute; top: 0; bottom: 0; right: 0; z-index: 5;
+    width: min(24rem, calc((100% - 4rem) / 2 - 9rem));
+    display: flex; align-items: center;
+    pointer-events: none;
+    --tx: -1.2rem; --ty: 0;          /* slides outward, away from the rail */
+  }
+  .entry.right .trailer { right: auto; left: 0; --tx: 1.2rem; }
+
+  .trailer-box {
+    width: 100%;
+    pointer-events: auto;
+    background: var(--card);
+    border: 1px solid var(--accent-line);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 18px 50px rgba(0,0,0,.55), 0 0 28px var(--accent-soft);
+    animation: trailerIn .32s cubic-bezier(.2,.7,.2,1) both;
+  }
+  .trailer.closing .trailer-box { animation: trailerOut .18s ease-in both; }
+
+  @keyframes trailerIn  { from { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(.94); } to { opacity: 1; transform: none; } }
+  @keyframes trailerOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(.96); } }
+
+  .trailer-video {
+    position: relative; aspect-ratio: 16 / 9;
+    background: #000 center / cover no-repeat;
+  }
+  .trailer-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+  .trailer-bar {
+    display: flex; align-items: center; gap: .8rem;
+    padding: .55rem .8rem;
+    font-size: .78rem;
+  }
+  .trailer-bar span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
+  .trailer-bar a { flex: 0 0 auto; color: var(--accent); text-decoration: none; font-weight: 600; }
+  .trailer-bar a:hover { text-decoration: underline; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .trailer-box, .trailer.closing .trailer-box { animation: none; }
+  }
+
   /* ---------------- narrow screens ---------------- */
 
   @media (max-width: 860px) {
@@ -321,6 +373,13 @@
 
     .entry .card,
     .entry.right .card { grid-column: 2; grid-row: 2; }
+
+    .trailer,
+    .entry.right .trailer {
+      position: static; grid-column: 2; grid-row: 3;
+      width: 100%; min-width: 0; margin-top: .8rem;   /* min-width: the nowrap title must not widen the column */
+      --tx: 0; --ty: -.5rem;
+    }
 
     .meta .time { font-size: 1.15rem; }
     .cover { flex-basis: 4.4rem; width: 4.4rem; height: 6.2rem; }
@@ -533,13 +592,17 @@
     else if (media.episodes && item.episode === media.episodes) { badge = '<span class="badge">Finale</span>'; }
 
     var desc = cleanDescription(media.description);
-    var tags = (media.genres || []).slice(0, 3)
+    var trailer = trailerOf(media);
+    var tags = (trailer ? '<span class="tag has-trailer">&#9654; Trailer</span>' : '') +
+      (media.genres || []).slice(0, trailer ? 2 : 3)
       .map(function (g) { return '<span class="tag">' + esc(g) + '</span>'; }).join('');
 
     var soon = Math.abs(item.airingAt * 1000 - Date.now()) < 3600000;
 
     var html = '<div class="entry' + (index % 2 ? ' right' : '') + (soon ? ' soon' : '') +
-               '" data-at="' + item.airingAt + '">';
+               '" data-at="' + item.airingAt + '"' +
+               (trailer ? ' data-trailer-site="' + esc(media.trailer.site) + '" data-trailer-id="' + esc(media.trailer.id) +
+                          '" data-title="' + esc(titleOf(media)) + '"' : '') + '>';
     html += '<a class="card" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">';
     html += '<div class="cover"' + (cover ? ' style="background-image:url(\'' + cssUrl(cover) + '\')"' : '') + '></div>';
     html += '<div class="body">';
@@ -556,6 +619,7 @@
 
   function render() {
     if (selectedDay === null) { return; }
+    closeTrailer(true);
 
     var dayStart = selectedDay / 1000;
     var dayEnd = (selectedDay + 86400000) / 1000;
@@ -584,6 +648,7 @@
       '<span class="progress"></span>' +
       list.map(entryHtml).join('') + '</div>';
 
+    wireTrailers();
     paintProgress();
   }
 
@@ -656,6 +721,168 @@
     }
     dot.style.top = Math.round(y) + 'px';
   }
+
+  /* ---------- trailers ----------
+     Mouse: resting on a card for a moment opens its trailer beside it, muted so the browser
+     lets it autoplay; it stays while the pointer is on the card or the trailer (to reach
+     unmute) and closes shortly after leaving both. Touch: tapping a card toggles it, since
+     there is no hover; cards without a trailer still open AniList. One trailer at a time,
+     and the iframe is dropped on close so playback stops. */
+
+  var OPEN_DELAY = 350;     // hover intent, so sweeping down the list doesn't load every trailer
+  var CLOSE_DELAY = 400;    // long enough to cross from the card to the trailer
+  var EDGE = 48;            // px around the trailer that still counts as "on it" (see pointerNearPanel)
+
+  var openEntry = null, panel = null, openTimer = null, closeTimer = null;
+  var lastPointer = 'mouse';
+  var lastX = -1, lastY = -1;
+
+  function trailerOf(media) {
+    var t = media && media.trailer;
+    if (!t || !t.id || !/^[\w-]+$/.test(t.id)) { return null; }
+    if (t.site === 'youtube' || t.site === 'dailymotion') { return t; }
+    return null;
+  }
+
+  function trailerUrls(site, id) {
+    if (site === 'youtube') {
+      return { src: 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&mute=1&playsinline=1&rel=0',
+               thumb: 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg' };
+    }
+    return { src: 'https://www.dailymotion.com/embed/video/' + id + '?autoplay=1&mute=1', thumb: '' };
+  }
+
+  function openTrailer(entry) {
+    clearTimeout(openTimer);
+    cancelClose();
+    if (openEntry === entry) { return; }
+    closeTrailer(false);
+
+    var site = entry.getAttribute('data-trailer-site');
+    var id = entry.getAttribute('data-trailer-id');
+    if (!site || !id) { return; }
+
+    var urls = trailerUrls(site, id);
+    var card = entry.querySelector('.card');
+
+    panel = document.createElement('div');
+    panel.className = 'trailer';
+    panel.innerHTML =
+      '<div class="trailer-box">' +
+        '<div class="trailer-video"' + (urls.thumb ? ' style="background-image:url(\'' + cssUrl(urls.thumb) + '\')"' : '') + '>' +
+          '<iframe src="' + esc(urls.src) + '" title="Trailer" ' +
+          'allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>' +
+        '</div>' +
+        '<div class="trailer-bar"><span>' + esc(entry.getAttribute('data-title')) + '</span>' +
+          '<a href="' + esc(card ? card.getAttribute('href') : '#') + '" target="_blank" rel="noopener noreferrer">AniList &#8599;</a>' +
+        '</div>' +
+      '</div>';
+
+    entry.appendChild(panel);
+    openEntry = entry;
+    paintProgress();   // on narrow screens the trailer pushes the entries below down
+  }
+
+  function closeTrailer(immediate) {
+    clearTimeout(openTimer);
+    cancelClose();
+    if (!panel) { return; }
+
+    var p = panel;
+    panel = null;
+    openEntry = null;
+
+    if (immediate) { p.remove(); return; }
+    p.classList.add('closing');
+    setTimeout(function () { p.remove(); paintProgress(); }, 190);
+  }
+
+  /* Once the mouse is over the video it is inside YouTube's frame, and this page receives no
+     events at all until it comes back out. So "on the trailer" is judged from the last position
+     this page saw: if that was on or at the edge of the trailer, the pointer went into the video. */
+  function inRect(el, pad) {
+    if (!el) { return false; }
+    var r = el.getBoundingClientRect();
+    return lastX >= r.left - pad && lastX <= r.right + pad && lastY >= r.top - pad && lastY <= r.bottom + pad;
+  }
+
+  function pointerNearPanel() {
+    return !!panel && inRect(panel.querySelector('.trailer-box'), EDGE);
+  }
+
+  function pointerOnCard() {
+    return !!openEntry && inRect(openEntry.querySelector('.card'), 0);
+  }
+
+  // Doesn't restart a pending timer, so crossing the gap to the trailer can't keep it alive forever.
+  function scheduleClose() {
+    if (closeTimer) { return; }
+    closeTimer = setTimeout(function () {
+      closeTimer = null;
+      if (pointerOnCard() || pointerNearPanel()) { return; }
+      closeTrailer(false);
+    }, CLOSE_DELAY);
+  }
+
+  function cancelClose() {
+    clearTimeout(closeTimer);
+    closeTimer = null;
+  }
+
+  function wireTrailers() {
+    Array.prototype.forEach.call(viewEl.querySelectorAll('.entry[data-trailer-id]'), function (entry) {
+      var card = entry.querySelector('.card');
+      if (!card) { return; }
+
+      card.addEventListener('pointerenter', function (e) {
+        if (e.pointerType !== 'mouse') { return; }
+        cancelClose();
+        if (openEntry === entry) { return; }
+        clearTimeout(openTimer);
+        openTimer = setTimeout(function () { openTrailer(entry); }, OPEN_DELAY);
+      });
+
+      card.addEventListener('pointerleave', function (e) {
+        if (e.pointerType !== 'mouse') { return; }
+        clearTimeout(openTimer);
+        if (openEntry) { scheduleClose(); }
+      });
+    });
+  }
+
+  // Every mouse move this page sees: on the card or trailer keeps it open, anywhere else starts
+  // the close. Moves inside the video never arrive here (see pointerNearPanel).
+  document.addEventListener('pointermove', function (e) {
+    if (e.pointerType !== 'mouse') { return; }
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (!panel || panel.classList.contains('closing')) { return; }
+    if (pointerOnCard() || inRect(panel.querySelector('.trailer-box'), 0)) { cancelClose(); }
+    else { scheduleClose(); }
+  }, { passive: true });
+
+  // Leaving the page (or the Custom Tab frame) entirely.
+  document.documentElement.addEventListener('mouseleave', function () { if (panel) { scheduleClose(); } });
+
+  // Remember what kind of pointer started the current tap/click.
+  document.addEventListener('pointerdown', function (e) { lastPointer = e.pointerType || 'mouse'; }, true);
+
+  document.addEventListener('click', function (e) {
+    if (lastPointer !== 'touch') { return; }
+    if (e.target.closest && e.target.closest('.trailer')) { return; }   // taps inside the trailer
+
+    var card = e.target.closest && e.target.closest('.card');
+    var entry = card && card.closest('.entry');
+
+    if (entry && entry.hasAttribute('data-trailer-id')) {
+      e.preventDefault();   // show the trailer instead of leaving for AniList
+      if (openEntry === entry) { closeTrailer(false); } else { openTrailer(entry); }
+      return;
+    }
+
+    // A tap anywhere else (including a card with no trailer, which goes on to AniList) closes it.
+    if (panel) { closeTrailer(false); }
+  });
 
   /* ---------- back to Jellyfin ---------- */
 

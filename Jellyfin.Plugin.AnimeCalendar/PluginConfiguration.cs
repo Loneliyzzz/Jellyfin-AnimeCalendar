@@ -18,4 +18,10 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>Leave on unless you want adult titles listed.</summary>
     public bool HideAdult { get; set; } = true;
+
+    /// <summary>Minimum AniList average score (0-100). 0 = no limit. Unscored shows pass.</summary>
+    public int MinScore { get; set; }
+
+    /// <summary>Minimum AniList popularity (members with it on their list). 0 = no limit.</summary>
+    public int MinPopularity { get; set; }
 }
